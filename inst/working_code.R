@@ -18,6 +18,77 @@
 ##   require(bbmle)
 ## }
 
+## example for prediction using type="meansurv"
+library(rstpm2)
+fit <- stpm2(Surv(rectime,censrec==1)~hormon+x1,data=brcancer,df=3)
+nd = expand.grid(rowid=1:nrow(brcancer), rectime=seq(0,1500,101))
+nd2 = cbind(brcancer[nd$rowid,],nd)
+predict(fit, type="meansurv", newdata=nd2, se.fit=TRUE)
+
+
+## Risk prediction using riskRegression
+library(rstpm2)
+library(riskRegression)
+## Example stpm2 model
+fit <- stpm2(Surv(rectime, censrec) ~ hormon+x1,
+             data = brcancer, df = 4)
+## Define a predictRisk() method
+predictRisk.stpm2 <- function(object, newdata, times, ...) {
+    sapply(times, function(time)
+        1-predict(object, newdata = transform(newdata, rectime=time), type = "surv"))
+}
+Score(list("stpm2" = fit),
+      formula = Surv(rectime, censrec) ~ 1,
+      data = brcancer,
+      times = c(500, 1000, 1500),
+      metrics = "AUC")
+
+library(timeROC)
+library(rstpm2)
+fit <- stpm2(Surv(rectime, censrec) ~ hormon+x1, data = brcancer, df = 4)
+risk = 1 - predict(fit, newdata = transform(brcancer,rectime=1000), type = "surv")
+with(brcancer, timeROC(rectime, censrec, risk, other_markers=x1, times=1000,cause=1))
+## is the other_markers argument correct?
+
+
+## Shat
+library(survival)
+library(rstpm2)
+## Fit model
+fit <- coxph(Surv(time, status) ~ age + sex, data = lung)
+# Get baseline survival curve
+base <- survfit(fit)
+# Function: survival at time t for covariates x
+predict_surv_at <- function(fit, newdata, times) {
+    stopifnot(nrow(newdata) == length(times))
+    utimes = sort(unique(times))
+    ## baseline survival
+    base <- survfit(fit)
+    ## linear predictors
+    hr <- predict(fit, newdata = newdata, type = "risk")
+    ## interpolate baseline survival at requested times
+    S0 <- summary(base, times = utimes)$surv
+    S0 <- S0[match(times, utimes)]
+    ## subject-specific survival
+    S <- S0 ^ hr
+    return(S)
+}
+# Example: each subject has their own time
+## newdata <- lung[1:3, c("age", "sex")]
+## times   <- c(100, 250, 500)  # each row its own time
+newdata = lung
+times = lung$time
+predict_surv_at(fit, newdata, times)
+rstpm2:::Shat_old(fit)
+rstpm2:::Shat_old(fit) - rstpm2:::Shat(fit,newdata) # the same!
+plot(predict_surv_at(fit, newdata, times), rstpm2:::Shat_old(fit))
+plot(predict_surv_at(fit, newdata, times) - rstpm2:::Shat_old(fit))
+
+with(survfit(fit, newdata=lung[1,]), surv[time==lung$time[1]])
+rstpm2:::Shat_old(fit)[1]
+rstpm2:::Shat(fit,newdata)[1]
+predict_surv_at(fit, newdata, times)[1]
+
 ## bug report
 library(rstpm2)
 fit <- aft(Surv(rectime,censrec==1)~hormon,data=brcancer,df=3) # ok

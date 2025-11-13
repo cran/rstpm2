@@ -121,12 +121,15 @@ Shat <- function(obj,newdata, use_old=FALSE)
     if (use_old)
         return(Shat_old(obj))
     ## predicted survival for individuals (adjusted for covariates)
-      ## Be wary: suppressWarnings() because survfit.coxph does not like interactions
-      newobj = suppressWarnings(survfit(obj,newdata=newdata,se.fit=FALSE))
-      index = match(obj$y[,ncol(obj$y)-1],newobj$time)
-      if (is.matrix(newobj$surv))
-          index = index + (0:(ncol(newobj$surv)-1))*nrow(newobj$surv)
-    newobj$surv[index]
+    ## Be wary: suppressWarnings() because survfit.coxph does not like interactions
+    sfit = suppressWarnings(survfit(obj,se.fit=FALSE))
+    ## linear predictors
+    hr <- predict(obj, newdata = newdata, type = "risk")
+    times <- obj$y[,ncol(obj$y)-1]
+    utimes <- sort(unique(times))
+    S0 <- summary(sfit, times = utimes)$surv
+    S0 <- S0[match(times, utimes)]
+    S0 ^ hr
   }
 Shat_old <- function(obj)
   {
